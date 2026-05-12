@@ -16,7 +16,7 @@ Tinify provides official API clients, but this project focuses on a small CLI wo
 ## Install
 
 ```bash
-npm install -g @ygm-studio/tinify-cli
+npm install -g @ygm/tinify-cli
 ```
 
 For local development from this repository:
