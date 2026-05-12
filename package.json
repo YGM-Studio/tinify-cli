@@ -1,5 +1,5 @@
 {
-  "name": "@ygm/tinify-cli",
+  "name": "@yigemo/tinify-cli",
   "version": "0.1.0",
   "description": "Unofficial CLI for the Tinify API.",
   "type": "module",
