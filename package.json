@@ -1,0 +1,43 @@
+{
+  "name": "@ygm-studio/tinify-cli",
+  "version": "0.1.0",
+  "description": "Unofficial CLI for the Tinify API.",
+  "type": "module",
+  "bin": {
+    "tinify": "./bin/tinify.mjs",
+    "tinify-cli": "./bin/tinify.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "check": "npm test && node bin/tinify.mjs --help",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "tinify",
+    "tinypng",
+    "tinyjpg",
+    "image",
+    "compression",
+    "webp",
+    "avif",
+    "cli"
+  ],
+  "author": "YGM Studio",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YGM-Studio/tinify-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YGM-Studio/tinify-cli/issues"
+  },
+  "homepage": "https://github.com/YGM-Studio/tinify-cli#readme"
+}

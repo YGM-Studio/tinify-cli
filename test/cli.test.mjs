@@ -1,0 +1,120 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PassThrough, Writable } from "node:stream";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { runCli } from "../src/cli.mjs";
+
+test("dry-run does not call fetch", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tinify-cli-"));
+  try {
+    await writeFile(join(root, "photo.png"), "");
+    let fetchCalls = 0;
+    const stdout = captureStream();
+    const stderr = captureStream();
+
+    const exitCode = await runCli(["photo.png", "--dry-run", "--format", "webp"], {
+      cwd: root,
+      env: {},
+      stdout,
+      stderr,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+      }
+    });
+
+    assert.equal(exitCode, 0);
+    assert.equal(fetchCalls, 0);
+    assert.match(stdout.output(), /photo\.png -> photo-tinified\.webp/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("login stores API key from stdin", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tinify-cli-"));
+  try {
+    const stdin = new PassThrough();
+    stdin.end("stdin-key\n");
+    const configPath = join(root, "config.json");
+    const stdout = captureStream();
+    const exitCode = await runCli(["login", "--config", configPath], {
+      cwd: root,
+      env: {},
+      stdin,
+      stdout,
+      stderr: captureStream()
+    });
+
+    assert.equal(exitCode, 0);
+    assert.deepEqual(JSON.parse(await readFile(configPath, "utf8")), { apiKey: "stdin-key" });
+    assert.match(stdout.output(), /Stored Tinify API key/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("processes image with mocked Tinify API", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tinify-cli-"));
+  try {
+    await mkdir(join(root, "out"));
+    await writeFile(join(root, "photo.png"), Buffer.from("input-image"));
+    const calls = [];
+
+    const exitCode = await runCli([
+      "photo.png",
+      "--format",
+      "webp",
+      "--out-dir",
+      "out",
+      "--key",
+      "test-key"
+    ], {
+      cwd: root,
+      env: {},
+      stdout: captureStream(),
+      stderr: captureStream(),
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        if (url === "https://api.tinify.com/shrink") {
+          return new Response(JSON.stringify({ output: { url: "https://example.test/result" } }), {
+            status: 201,
+            headers: {
+              location: "https://example.test/result",
+              "compression-count": "7",
+              "content-type": "application/json"
+            }
+          });
+        }
+
+        return new Response(Buffer.from("webp-image"), {
+          status: 200,
+          headers: {
+            "content-type": "image/webp",
+            "compression-count": "8"
+          }
+        });
+      }
+    });
+
+    assert.equal(exitCode, 0);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].init.method, "POST");
+    assert.equal(await readFile(join(root, "out", "photo-tinified.webp"), "utf8"), "webp-image");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+function captureStream() {
+  let data = "";
+  const stream = new Writable({
+    write(chunk, _encoding, callback) {
+      data += chunk.toString();
+      callback();
+    }
+  });
+  stream.output = () => data;
+  return stream;
+}
