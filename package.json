@@ -4,8 +4,8 @@
   "description": "Unofficial CLI for the Tinify API.",
   "type": "module",
   "bin": {
-    "tinify": "./bin/tinify.mjs",
-    "tinify-cli": "./bin/tinify.mjs"
+    "tinify": "bin/tinify.js",
+    "tinify-cli": "bin/tinify.js"
   },
   "types": "./dist/src/cli.d.ts",
   "files": [
@@ -17,7 +17,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "check": "npm run build && npm test && node bin/tinify.mjs --help",
+    "check": "npm run build && npm test && node bin/tinify.js --help",
     "prepack": "npm run build",
     "test": "npm run build && node --test dist/test/**/*.test.js"
   },
