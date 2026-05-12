@@ -1,10 +1,38 @@
 import { readFile, stat } from "node:fs/promises";
-import { FORMAT_TO_MIME, normalizeContentType } from "./formats.mjs";
-import { TinifyApiError } from "./errors.mjs";
+import { FORMAT_TO_MIME, normalizeContentType } from "./formats.js";
+import { TinifyApiError } from "./errors.js";
+import type { OutputFormat } from "./formats.js";
 
 const API_ENDPOINT = "https://api.tinify.com/shrink";
 
-export async function optimizeImage({ sourcePath, apiKey, format, background, fetchImpl = fetch }) {
+export interface OptimizeImageOptions {
+  sourcePath: string;
+  apiKey: string;
+  format: OutputFormat;
+  background: string | null;
+  fetchImpl?: typeof fetch;
+}
+
+export interface OptimizeImageResult {
+  buffer: Buffer;
+  contentType: string;
+  inputBytes: number;
+  outputBytes: number;
+  compressionCount: number | null;
+}
+
+interface TinifyErrorResponse {
+  error?: string;
+  message?: string;
+}
+
+export async function optimizeImage({
+  sourcePath,
+  apiKey,
+  format,
+  background,
+  fetchImpl = fetch
+}: OptimizeImageOptions): Promise<OptimizeImageResult> {
   const input = await readFile(sourcePath);
   const inputStat = await stat(sourcePath);
   const shrinkResponse = await fetchImpl(API_ENDPOINT, {
@@ -44,7 +72,10 @@ export async function optimizeImage({ sourcePath, apiKey, format, background, fe
   };
 }
 
-async function downloadOptimized(outputLocation, { apiKey, fetchImpl }) {
+async function downloadOptimized(
+  outputLocation: string,
+  { apiKey, fetchImpl }: { apiKey: string; fetchImpl: typeof fetch }
+): Promise<Response> {
   return fetchImpl(outputLocation, {
     method: "GET",
     headers: {
@@ -53,10 +84,31 @@ async function downloadOptimized(outputLocation, { apiKey, fetchImpl }) {
   });
 }
 
-async function convertOptimized(outputLocation, { apiKey, format, background, fetchImpl }) {
-  const payload = {
+async function convertOptimized(
+  outputLocation: string,
+  {
+    apiKey,
+    format,
+    background,
+    fetchImpl
+  }: {
+    apiKey: string;
+    format: Exclude<OutputFormat, "same">;
+    background: string | null;
+    fetchImpl: typeof fetch;
+  }
+): Promise<Response> {
+  const convertType = FORMAT_TO_MIME.get(format);
+  if (!convertType) {
+    throw new TinifyApiError(`Unsupported conversion format: ${format}`);
+  }
+
+  const payload: {
+    convert: { type: string };
+    transform?: { background: string };
+  } = {
     convert: {
-      type: FORMAT_TO_MIME.get(format)
+      type: convertType
     }
   };
 
@@ -74,11 +126,11 @@ async function convertOptimized(outputLocation, { apiKey, format, background, fe
   });
 }
 
-function authHeader(apiKey) {
+function authHeader(apiKey: string): string {
   return `Basic ${Buffer.from(`api:${apiKey}`).toString("base64")}`;
 }
 
-async function assertTinifyOk(response) {
+async function assertTinifyOk(response: Response): Promise<void> {
   if (response.ok) {
     return;
   }
@@ -87,17 +139,18 @@ async function assertTinifyOk(response) {
   const detail = parsed.message || response.statusText || "Tinify API request failed.";
   const code = parsed.error;
   const prefix = code ? `${code}: ` : "";
-  throw new TinifyApiError(`${prefix}${detail}`, {
-    status: response.status,
-    code
-  });
+  const errorOptions: { status: number; code?: string } = { status: response.status };
+  if (code) {
+    errorOptions.code = code;
+  }
+  throw new TinifyApiError(`${prefix}${detail}`, errorOptions);
 }
 
-async function parseErrorResponse(response) {
+async function parseErrorResponse(response: Response): Promise<TinifyErrorResponse> {
   const contentType = response.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
     try {
-      return await response.json();
+      return await response.json() as TinifyErrorResponse;
     } catch {
       return {};
     }

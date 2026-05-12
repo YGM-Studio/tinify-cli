@@ -9,7 +9,7 @@ import {
   readConfig,
   resolveApiKey,
   writeConfig
-} from "../src/config.mjs";
+} from "../src/config.js";
 
 test("writes and reads config", async () => {
   const root = await mkdtemp(join(tmpdir(), "tinify-cli-"));

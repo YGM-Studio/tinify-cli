@@ -8,7 +8,7 @@ import {
   collectInputFiles,
   outputPathForFile,
   possibleOutputPathsForFile
-} from "../src/files.mjs";
+} from "../src/files.js";
 
 test("collects supported images recursively", async () => {
   const root = await mkdtemp(join(tmpdir(), "tinify-cli-"));
@@ -20,7 +20,7 @@ test("collects supported images recursively", async () => {
 
     const shallow = await collectInputFiles([root], { cwd: root, recursive: false });
     assert.equal(shallow.files.length, 1);
-    assert.equal(shallow.files[0].relativePath, "a.png");
+    assert.equal(shallow.files.at(0)?.relativePath, "a.png");
 
     const recursive = await collectInputFiles([root], { cwd: root, recursive: true });
     assert.deepEqual(recursive.files.map((file) => file.relativePath), ["a.png", "nested/b.webp"]);

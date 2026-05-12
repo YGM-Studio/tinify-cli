@@ -1,8 +1,31 @@
-import { CliError } from "./errors.mjs";
-import { SUPPORTED_FORMATS } from "./formats.mjs";
+import { CliError } from "./errors.js";
+import { SUPPORTED_FORMATS } from "./formats.js";
+import type { OutputFormat } from "./formats.js";
 
-const COMMANDS = new Set(["login", "logout", "config", "help"]);
-const VALUE_FLAGS = new Map([
+export type Command = "process" | "login" | "logout" | "config" | "help" | "version";
+
+export interface CliOptions {
+  command: Command;
+  inputs: string[];
+  recursive: boolean;
+  outDir: string | null;
+  format: OutputFormat;
+  suffix: string | undefined;
+  overwrite: boolean;
+  background: string | null;
+  key: string | null;
+  configPath: string | null;
+  dryRun: boolean;
+  quiet: boolean;
+  help: boolean;
+  version: boolean;
+}
+
+type ValueOptionKey = "background" | "configPath" | "format" | "key" | "outDir" | "suffix";
+type BooleanOptionKey = "dryRun" | "help" | "overwrite" | "quiet" | "recursive" | "version";
+
+const COMMANDS: ReadonlySet<string> = new Set(["login", "logout", "config", "help"]);
+const VALUE_FLAGS: ReadonlyMap<string, ValueOptionKey> = new Map([
   ["--background", "background"],
   ["--config", "configPath"],
   ["--format", "format"],
@@ -12,7 +35,7 @@ const VALUE_FLAGS = new Map([
   ["-o", "outDir"]
 ]);
 
-const BOOLEAN_FLAGS = new Map([
+const BOOLEAN_FLAGS: ReadonlyMap<string, BooleanOptionKey> = new Map([
   ["--dry-run", "dryRun"],
   ["--help", "help"],
   ["--overwrite", "overwrite"],
@@ -24,9 +47,9 @@ const BOOLEAN_FLAGS = new Map([
   ["-r", "recursive"]
 ]);
 
-export function parseArgs(argv) {
+export function parseArgs(argv: string[]): CliOptions {
   const tokens = normalizeNpmDelimiter(argv);
-  const options = {
+  const options: CliOptions = {
     command: "process",
     inputs: [],
     recursive: false,
@@ -45,12 +68,15 @@ export function parseArgs(argv) {
 
   let index = 0;
   if (tokens[0] && !tokens[0].startsWith("-") && COMMANDS.has(tokens[0])) {
-    options.command = tokens[0];
+    options.command = tokens[0] as Command;
     index = 1;
   }
 
   while (index < tokens.length) {
     const token = tokens[index];
+    if (token === undefined) {
+      break;
+    }
 
     if (token === "--") {
       options.inputs.push(...tokens.slice(index + 1));
@@ -77,7 +103,11 @@ export function parseArgs(argv) {
     }
 
     if (BOOLEAN_FLAGS.has(token)) {
-      options[BOOLEAN_FLAGS.get(token)] = true;
+      const key = BOOLEAN_FLAGS.get(token);
+      if (!key) {
+        throw new CliError(`Unknown option: ${token}`);
+      }
+      options[key] = true;
       index += 1;
       continue;
     }
@@ -100,22 +130,26 @@ export function parseArgs(argv) {
   return options;
 }
 
-function normalizeNpmDelimiter(argv) {
+function normalizeNpmDelimiter(argv: string[]): string[] {
   if (argv[0] === "--") {
     return argv.slice(1);
   }
   return [...argv];
 }
 
-function setValueFlag(options, flag, value) {
+function setValueFlag(options: CliOptions, flag: string, value: string): void {
   const key = VALUE_FLAGS.get(flag);
   if (!key) {
     throw new CliError(`Unknown option: ${flag}`);
   }
+  if (key === "format") {
+    options.format = value as OutputFormat;
+    return;
+  }
   options[key] = value;
 }
 
-function validateOptions(options) {
+function validateOptions(options: CliOptions): void {
   if (!SUPPORTED_FORMATS.has(options.format)) {
     throw new CliError(`Unsupported format: ${options.format}. Use same, webp, avif, jpeg, png, or smallest.`);
   }
@@ -137,6 +171,6 @@ function validateOptions(options) {
   }
 }
 
-function isValidBackground(value) {
+function isValidBackground(value: string): boolean {
   return value === "white" || value === "black" || /^#[0-9a-fA-F]{6}$/.test(value);
 }

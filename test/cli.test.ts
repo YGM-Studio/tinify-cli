@@ -4,7 +4,11 @@ import { PassThrough, Writable } from "node:stream";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { runCli } from "../src/cli.mjs";
+import { runCli } from "../src/cli.js";
+
+interface CapturedWritable extends Writable {
+  output(): string;
+}
 
 test("dry-run does not call fetch", async () => {
   const root = await mkdtemp(join(tmpdir(), "tinify-cli-"));
@@ -21,6 +25,7 @@ test("dry-run does not call fetch", async () => {
       stderr,
       fetchImpl: async () => {
         fetchCalls += 1;
+        return new Response();
       }
     });
 
@@ -60,7 +65,7 @@ test("processes image with mocked Tinify API", async () => {
   try {
     await mkdir(join(root, "out"));
     await writeFile(join(root, "photo.png"), Buffer.from("input-image"));
-    const calls = [];
+    const calls: Array<{ url: Parameters<typeof fetch>[0]; init: Parameters<typeof fetch>[1] }> = [];
 
     const exitCode = await runCli([
       "photo.png",
@@ -100,21 +105,21 @@ test("processes image with mocked Tinify API", async () => {
 
     assert.equal(exitCode, 0);
     assert.equal(calls.length, 2);
-    assert.equal(calls[1].init.method, "POST");
+    assert.equal(calls.at(1)?.init?.method, "POST");
     assert.equal(await readFile(join(root, "out", "photo-tinified.webp"), "utf8"), "webp-image");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-function captureStream() {
+function captureStream(): CapturedWritable {
   let data = "";
   const stream = new Writable({
-    write(chunk, _encoding, callback) {
+    write(chunk: Buffer | string, _encoding: BufferEncoding, callback: (error?: Error | null) => void) {
       data += chunk.toString();
       callback();
     }
-  });
+  }) as CapturedWritable;
   stream.output = () => data;
   return stream;
 }

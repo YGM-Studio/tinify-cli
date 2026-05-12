@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs } from "../src/args.mjs";
-import { CliError } from "../src/errors.mjs";
+import { parseArgs } from "../src/args.js";
+import { CliError } from "../src/errors.js";
 
 test("parses process flags and inputs", () => {
   const options = parseArgs([

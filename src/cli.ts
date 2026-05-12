@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "./args.mjs";
-import { CliError, TinifyApiError } from "./errors.mjs";
-import { helpText } from "./help.mjs";
+import { parseArgs } from "./args.js";
+import { CliError, TinifyApiError } from "./errors.js";
+import { helpText } from "./help.js";
 import {
-  defaultConfigPath,
   maskSecret,
   readConfig,
   removeConfig,
@@ -13,7 +13,7 @@ import {
   resolveConfigPath,
   updateLastCompressionCount,
   writeConfig
-} from "./config.mjs";
+} from "./config.js";
 import {
   assertWritableOutputs,
   collectInputFiles,
@@ -22,11 +22,23 @@ import {
   possibleOutputPathsForFile,
   savedPercent,
   writeOutputFile
-} from "./files.mjs";
-import { optimizeImage } from "./tinify-api.mjs";
+} from "./files.js";
+import { optimizeImage } from "./tinify-api.js";
+import type { CliOptions } from "./args.js";
 
-export async function runCli(argv, io = {}) {
-  const runtime = {
+export interface CliRuntime {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  stdin: Readable & { isTTY?: boolean };
+  stdout: Writable;
+  stderr: Writable;
+  fetchImpl: typeof fetch;
+}
+
+export type CliRuntimeOverrides = Partial<CliRuntime>;
+
+export async function runCli(argv: string[], io: CliRuntimeOverrides = {}): Promise<number> {
+  const runtime: CliRuntime = {
     cwd: io.cwd || process.cwd(),
     env: io.env || process.env,
     stdin: io.stdin || process.stdin,
@@ -63,11 +75,11 @@ export async function runCli(argv, io = {}) {
     return await processImages(options, runtime);
   } catch (error) {
     writeLine(runtime.stderr, formatError(error));
-    return error.exitCode || 1;
+    return error instanceof CliError ? error.exitCode : 1;
   }
 }
 
-async function login(options, runtime) {
+async function login(options: CliOptions, runtime: CliRuntime): Promise<number> {
   const configPath = resolveConfigPath(options, runtime.env);
   const apiKey = options.key || runtime.env.TINIFY_API_KEY || await readStdinKey(runtime.stdin);
   if (!apiKey) {
@@ -86,7 +98,7 @@ async function login(options, runtime) {
   return 0;
 }
 
-async function logout(options, runtime) {
+async function logout(options: CliOptions, runtime: CliRuntime): Promise<number> {
   const configPath = resolveConfigPath(options, runtime.env);
   await removeConfig(configPath);
   if (!options.quiet) {
@@ -95,7 +107,7 @@ async function logout(options, runtime) {
   return 0;
 }
 
-async function showConfig(options, runtime) {
+async function showConfig(options: CliOptions, runtime: CliRuntime): Promise<number> {
   const configPath = resolveConfigPath(options, runtime.env);
   const config = await readConfig(configPath);
   const envKey = runtime.env.TINIFY_API_KEY;
@@ -110,7 +122,7 @@ async function showConfig(options, runtime) {
   return 0;
 }
 
-async function processImages(options, runtime) {
+async function processImages(options: CliOptions, runtime: CliRuntime): Promise<number> {
   if (options.inputs.length === 0) {
     throw new CliError("Provide at least one image file or directory.");
   }
@@ -222,7 +234,7 @@ async function processImages(options, runtime) {
   return failures === 0 ? 0 : 1;
 }
 
-async function readStdinKey(stdin) {
+async function readStdinKey(stdin: CliRuntime["stdin"]): Promise<string | null> {
   if (!stdin || stdin.isTTY) {
     return null;
   }
@@ -234,25 +246,25 @@ async function readStdinKey(stdin) {
   return Buffer.concat(chunks).toString("utf8").trim() || null;
 }
 
-async function readVersion() {
+async function readVersion(): Promise<string> {
   const currentFile = fileURLToPath(import.meta.url);
-  const packagePath = resolve(dirname(currentFile), "..", "package.json");
+  const packagePath = resolve(dirname(currentFile), "..", "..", "package.json");
   const pkg = JSON.parse(await readFile(packagePath, "utf8"));
-  return pkg.version;
+  return typeof pkg.version === "string" ? pkg.version : "0.0.0";
 }
 
-function formatError(error) {
+function formatError(error: unknown): string {
   if (error instanceof CliError || error instanceof TinifyApiError) {
     return `Error: ${error.message}`;
   }
-  return error?.stack || String(error);
+  return error instanceof Error ? error.stack || error.message : String(error);
 }
 
-function formatPath(filePath, cwd) {
+function formatPath(filePath: string, cwd: string): string {
   const relativePath = relative(cwd, filePath);
   return relativePath && !relativePath.startsWith("..") ? relativePath : filePath;
 }
 
-function writeLine(stream, line) {
+function writeLine(stream: Writable, line: string): void {
   stream.write(`${line}\n`);
 }

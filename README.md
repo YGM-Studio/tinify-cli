@@ -22,8 +22,12 @@ npm install -g @ygm-studio/tinify-cli
 For local development from this repository:
 
 ```bash
+npm install
+npm run build
 npm link
 ```
+
+Source files live in `src/*.ts`. The published CLI runs compiled files from `dist/src`, and declaration files are generated for editors and downstream TypeScript users.
 
 ## Usage
 

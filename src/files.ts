@@ -2,21 +2,49 @@ import { mkdir, readdir, stat, writeFile, rename, rm } from "node:fs/promises";
 import { constants } from "node:fs";
 import { access } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
-import { CliError } from "./errors.mjs";
+import { CliError } from "./errors.js";
 import {
   FORMAT_TO_EXTENSION,
   MIME_TO_EXTENSION,
   SUPPORTED_IMAGE_EXTENSIONS,
   normalizeContentType
-} from "./formats.mjs";
+} from "./formats.js";
+import type { OutputFormat } from "./formats.js";
+import type { CliOptions } from "./args.js";
 
-export function isSupportedImage(filePath) {
+export interface InputFile {
+  sourcePath: string;
+  relativePath: string;
+  sourceRoot: string;
+}
+
+export interface SkippedInput {
+  path: string;
+  reason: string;
+}
+
+export interface CollectedInputs {
+  files: InputFile[];
+  skipped: SkippedInput[];
+}
+
+export interface OutputPathOptions {
+  format: OutputFormat;
+  suffix: string | undefined;
+  overwrite: boolean;
+  outDir: string | null;
+}
+
+export function isSupportedImage(filePath: string): boolean {
   return SUPPORTED_IMAGE_EXTENSIONS.has(extname(filePath).toLowerCase());
 }
 
-export async function collectInputFiles(inputs, { cwd, recursive }) {
-  const files = [];
-  const skipped = [];
+export async function collectInputFiles(
+  inputs: string[],
+  { cwd, recursive }: { cwd: string; recursive: boolean }
+): Promise<CollectedInputs> {
+  const files: InputFile[] = [];
+  const skipped: SkippedInput[] = [];
 
   for (const input of inputs) {
     const inputPath = resolve(cwd, input);
@@ -24,7 +52,7 @@ export async function collectInputFiles(inputs, { cwd, recursive }) {
     try {
       inputStat = await stat(inputPath);
     } catch (error) {
-      if (error?.code === "ENOENT") {
+      if (isNodeError(error) && error.code === "ENOENT") {
         throw new CliError(`Input does not exist: ${input}`);
       }
       throw error;
@@ -61,9 +89,9 @@ export async function collectInputFiles(inputs, { cwd, recursive }) {
   return { files, skipped };
 }
 
-async function collectDirectoryImages(dir, { recursive }) {
+async function collectDirectoryImages(dir: string, { recursive }: { recursive: boolean }): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
-  const files = [];
+  const files: string[] = [];
 
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     const entryPath = join(dir, entry.name);
@@ -81,14 +109,18 @@ async function collectDirectoryImages(dir, { recursive }) {
   return files;
 }
 
-export function resolveSuffix(options) {
+export function resolveSuffix(options: Pick<CliOptions, "overwrite" | "suffix">): string {
   if (options.overwrite) {
     return "";
   }
   return options.suffix === undefined ? "-tinified" : options.suffix;
 }
 
-export function outputPathForFile(file, options, { contentType } = {}) {
+export function outputPathForFile(
+  file: InputFile,
+  options: OutputPathOptions,
+  { contentType }: { contentType?: string | null } = {}
+): string {
   const suffix = resolveSuffix(options);
   const sourceExt = extname(file.relativePath);
   const relativeDir = dirname(file.relativePath);
@@ -104,7 +136,7 @@ export function outputPathForFile(file, options, { contentType } = {}) {
   return resolve(dirname(file.sourcePath), targetName);
 }
 
-export function possibleOutputPathsForFile(file, options) {
+export function possibleOutputPathsForFile(file: InputFile, options: OutputPathOptions): string[] {
   if (options.format !== "smallest") {
     return [outputPathForFile(file, options)];
   }
@@ -112,12 +144,15 @@ export function possibleOutputPathsForFile(file, options) {
   return [".avif", ".webp", ".jpg", ".png"].map((extension) => {
     const contentType = [...MIME_TO_EXTENSION.entries()]
       .find(([, candidate]) => candidate === extension)?.[0];
+    if (!contentType) {
+      throw new CliError(`No content type mapping found for ${extension}.`);
+    }
     return outputPathForFile(file, options, { contentType });
   });
 }
 
-export async function assertWritableOutputs(files, options) {
-  const seen = new Map();
+export async function assertWritableOutputs(files: InputFile[], options: OutputPathOptions): Promise<void> {
+  const seen = new Map<string, string>();
   for (const file of files) {
     const candidates = possibleOutputPathsForFile(file, options);
     for (const outputPath of candidates) {
@@ -138,7 +173,11 @@ export async function assertWritableOutputs(files, options) {
   }
 }
 
-export async function writeOutputFile(outputPath, buffer, { overwrite }) {
+export async function writeOutputFile(
+  outputPath: string,
+  buffer: Buffer,
+  { overwrite }: { overwrite: boolean }
+): Promise<void> {
   await mkdir(dirname(outputPath), { recursive: true });
   if (!overwrite) {
     await writeFile(outputPath, buffer, { flag: "wx" });
@@ -155,7 +194,7 @@ export async function writeOutputFile(outputPath, buffer, { overwrite }) {
   }
 }
 
-export async function pathExists(filePath) {
+export async function pathExists(filePath: string): Promise<boolean> {
   try {
     await access(filePath, constants.F_OK);
     return true;
@@ -164,7 +203,7 @@ export async function pathExists(filePath) {
   }
 }
 
-export function formatBytes(bytes) {
+export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes)) {
     return "unknown";
   }
@@ -183,14 +222,14 @@ export function formatBytes(bytes) {
   return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[unitIndex]}`;
 }
 
-export function savedPercent(inputBytes, outputBytes) {
+export function savedPercent(inputBytes: number, outputBytes: number): string {
   if (!inputBytes || !outputBytes || outputBytes >= inputBytes) {
     return "0.0";
   }
   return (((inputBytes - outputBytes) / inputBytes) * 100).toFixed(1);
 }
 
-function extensionForOutput(format, sourceExt, contentType) {
+function extensionForOutput(format: OutputFormat, sourceExt: string, contentType?: string | null): string {
   if (format === "same") {
     return sourceExt;
   }
@@ -202,5 +241,13 @@ function extensionForOutput(format, sourceExt, contentType) {
     }
     return extension;
   }
-  return FORMAT_TO_EXTENSION.get(format);
+  const extension = FORMAT_TO_EXTENSION.get(format);
+  if (!extension) {
+    throw new CliError(`Unsupported output format: ${format}`);
+  }
+  return extension;
+}
+
+function isNodeError(error: unknown): error is NodeJS.ErrnoException {
+  return error instanceof Error && "code" in error;
 }

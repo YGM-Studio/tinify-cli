@@ -7,15 +7,19 @@
     "tinify": "./bin/tinify.mjs",
     "tinify-cli": "./bin/tinify.mjs"
   },
+  "types": "./dist/src/cli.d.ts",
   "files": [
     "bin",
+    "dist/src",
     "src",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "check": "npm test && node bin/tinify.mjs --help",
-    "test": "node --test"
+    "build": "tsc",
+    "check": "npm run build && npm test && node bin/tinify.mjs --help",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test dist/test/**/*.test.js"
   },
   "engines": {
     "node": ">=20"
@@ -39,5 +43,9 @@
   "bugs": {
     "url": "https://github.com/YGM-Studio/tinify-cli/issues"
   },
-  "homepage": "https://github.com/YGM-Studio/tinify-cli#readme"
+  "homepage": "https://github.com/YGM-Studio/tinify-cli#readme",
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^6.0.3"
+  }
 }
