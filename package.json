@@ -15,10 +15,16 @@
     "README.md",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "scripts": {
     "build": "tsc",
     "check": "npm run build && npm test && node bin/tinify.js --help",
+    "ci": "npm run check && npm audit --audit-level=high",
     "prepack": "npm run build",
+    "release": "node scripts/release.mjs",
     "test": "npm run build && node --test dist/test/**/*.test.js"
   },
   "engines": {
