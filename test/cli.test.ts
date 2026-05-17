@@ -112,6 +112,73 @@ test("processes image with mocked Tinify API", async () => {
   }
 });
 
+test("stores and displays cached monthly Tinify usage", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tinify-cli-"));
+  try {
+    await writeFile(join(root, "photo.png"), Buffer.from("input-image"));
+    const configPath = join(root, "config.json");
+    const stdout = captureStream();
+    const stderr = captureStream();
+
+    const exitCode = await runCli([
+      "photo.png",
+      "--config",
+      configPath,
+      "--key",
+      "test-key"
+    ], {
+      cwd: root,
+      env: {},
+      stdout,
+      stderr,
+      fetchImpl: async (url) => {
+        if (url === "https://api.tinify.com/shrink") {
+          return new Response(null, {
+            status: 201,
+            headers: {
+              location: "https://example.test/result",
+              "compression-count": "498"
+            }
+          });
+        }
+
+        return new Response(Buffer.from("optimized"), {
+          status: 200,
+          headers: {
+            "content-type": "image/png",
+            "compression-count": "499"
+          }
+        });
+      }
+    });
+
+    assert.equal(exitCode, 0);
+    assert.match(stdout.output(), /Monthly usage: 499\/500, 1 free compression\(s\) remaining/);
+    assert.match(stderr.output(), /Tinify free quota is almost used/);
+
+    const config = JSON.parse(await readFile(configPath, "utf8"));
+    assert.equal(config.lastCompressionCount, 499);
+    assert.match(config.lastCompressionCountAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(config.lastCompressionCountKey, "t***y");
+    assert.match(config.lastCompressionCountMonth, /^\d{4}-\d{2}$/);
+
+    const usageStdout = captureStream();
+    const usageExitCode = await runCli(["usage", "--config", configPath], {
+      cwd: root,
+      env: {},
+      stdout: usageStdout,
+      stderr: captureStream()
+    });
+
+    assert.equal(usageExitCode, 0);
+    assert.match(usageStdout.output(), /Monthly usage: 499\/500/);
+    assert.match(usageStdout.output(), /Last observed API key: t\*\*\*y/);
+    assert.match(usageStdout.output(), /cached from the last successful Tinify API response/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 function captureStream(): CapturedWritable {
   let data = "";
   const stream = new Writable({

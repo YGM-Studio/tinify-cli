@@ -28,6 +28,11 @@ test("supports npm delimiter", () => {
   assert.equal(options.dryRun, true);
 });
 
+test("parses usage command", () => {
+  const options = parseArgs(["usage"]);
+  assert.equal(options.command, "usage");
+});
+
 test("rejects overwrite with format conversion", () => {
   assert.throws(
     () => parseArgs(["image.png", "--overwrite", "--format", "webp"]),

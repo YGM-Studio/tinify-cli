@@ -6,12 +6,14 @@ Usage:
   tinify login [--key <key>]
   tinify logout
   tinify config
+  tinify usage
   tinify <file-or-dir...> [flags]
 
 Commands:
   login                 Store an API key in local config
   logout                Remove the stored API key
-  config                Show config path, key status, and last seen usage count
+  config                Show config path, key status, and cached monthly usage
+  usage                 Show cached monthly Tinify API usage
   help                  Show this help
 
 Flags:

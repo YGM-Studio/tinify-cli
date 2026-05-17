@@ -72,7 +72,8 @@ tinify public/images --recursive --format webp --dry-run
 ```text
 tinify login [--key <key>]       Store an API key in local config
 tinify logout                    Remove the stored API key
-tinify config                    Show config path, key status, and last seen usage count
+tinify config                    Show config path, key status, and cached monthly usage
+tinify usage                     Show cached monthly Tinify API usage
 tinify <file-or-dir...> [flags]  Compress images
 ```
 
@@ -105,11 +106,23 @@ By default, the CLI stores config at:
 
 The config file is written with `0600` permissions when the platform supports it. API keys are never printed in full.
 
+## Usage Counts
+
+Tinify's Developer API includes 500 free compressions per month. After a successful API call, Tinify returns a `Compression-Count` response header with the number of compressions used in the current calendar month. This CLI caches the latest value and shows it in command output.
+
+```bash
+tinify usage
+```
+
+`tinify usage` does not call the API. It displays the last count observed from a successful compression, including the estimated remaining free monthly quota and the masked API key that produced the cached count.
+
 ## Notes
 
 The Tinify HTTP API returns a `Compression-Count` response header with the number of compressions made in the current calendar month. This CLI records the latest value it sees after successful API calls, but it does not call a separate usage endpoint because Tinify does not expose one in the HTTP API.
 
 Converting formats may count as an additional compression depending on the Tinify API operation. Check Tinify's official documentation for quota and billing behavior.
+
+The CLI intentionally stores one API key by default. Multiple keys with automatic switching can be useful for separate projects or teams, but it can also obscure which account is being billed and make quota behavior harder to audit. Prefer explicit configs today, for example `tinify --config ./project-a.tinify.json ...`, or `TINIFY_API_KEY=... tinify ...`.
 
 ## License
 

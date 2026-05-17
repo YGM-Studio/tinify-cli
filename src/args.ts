@@ -2,7 +2,7 @@ import { CliError } from "./errors.js";
 import { SUPPORTED_FORMATS } from "./formats.js";
 import type { OutputFormat } from "./formats.js";
 
-export type Command = "process" | "login" | "logout" | "config" | "help" | "version";
+export type Command = "process" | "login" | "logout" | "config" | "usage" | "help" | "version";
 
 export interface CliOptions {
   command: Command;
@@ -24,7 +24,7 @@ export interface CliOptions {
 type ValueOptionKey = "background" | "configPath" | "format" | "key" | "outDir" | "suffix";
 type BooleanOptionKey = "dryRun" | "help" | "overwrite" | "quiet" | "recursive" | "version";
 
-const COMMANDS: ReadonlySet<string> = new Set(["login", "logout", "config", "help"]);
+const COMMANDS: ReadonlySet<string> = new Set(["login", "logout", "config", "usage", "help"]);
 const VALUE_FLAGS: ReadonlyMap<string, ValueOptionKey> = new Map([
   ["--background", "background"],
   ["--config", "configPath"],

@@ -6,12 +6,15 @@ import { parseArgs } from "./args.js";
 import { CliError, TinifyApiError } from "./errors.js";
 import { helpText } from "./help.js";
 import {
+  DEFAULT_FREE_MONTHLY_LIMIT,
+  formatMonthlyUsage,
   maskSecret,
   readConfig,
   removeConfig,
   resolveApiKey,
   resolveConfigPath,
   updateLastCompressionCount,
+  usageWarning,
   writeConfig
 } from "./config.js";
 import {
@@ -72,6 +75,10 @@ export async function runCli(argv: string[], io: CliRuntimeOverrides = {}): Prom
       return await showConfig(options, runtime);
     }
 
+    if (options.command === "usage") {
+      return await showUsage(options, runtime);
+    }
+
     return await processImages(options, runtime);
   } catch (error) {
     writeLine(runtime.stderr, formatError(error));
@@ -115,9 +122,28 @@ async function showConfig(options: CliOptions, runtime: CliRuntime): Promise<num
   writeLine(runtime.stdout, `Config path: ${configPath}`);
   writeLine(runtime.stdout, `Stored API key: ${maskSecret(config.apiKey)}`);
   writeLine(runtime.stdout, `TINIFY_API_KEY: ${maskSecret(envKey)}`);
-  if (config.lastCompressionCount !== undefined) {
-    writeLine(runtime.stdout, `Last compression count: ${config.lastCompressionCount}`);
-    writeLine(runtime.stdout, `Last observed at: ${config.lastCompressionCountAt || "(unknown)"}`);
+  writeUsageLines(runtime.stdout, config);
+  return 0;
+}
+
+async function showUsage(options: CliOptions, runtime: CliRuntime): Promise<number> {
+  const configPath = resolveConfigPath(options, runtime.env);
+  const config = await readConfig(configPath);
+
+  writeLine(runtime.stdout, formatMonthlyUsage(config.lastCompressionCount, {
+    observedAt: config.lastCompressionCountAt,
+    observedMonth: config.lastCompressionCountMonth
+  }));
+  if (config.lastCompressionCountKey) {
+    writeLine(runtime.stdout, `Last observed API key: ${config.lastCompressionCountKey}`);
+  }
+  writeLine(
+    runtime.stdout,
+    "Usage is cached from the last successful Tinify API response; Tinify does not expose a separate usage endpoint."
+  );
+  const warning = usageWarning(config.lastCompressionCount);
+  if (warning) {
+    writeLine(runtime.stdout, warning);
   }
   return 0;
 }
@@ -219,7 +245,7 @@ async function processImages(options: CliOptions, runtime: CliRuntime): Promise<
   }
 
   if (latestCompressionCount !== null) {
-    await updateLastCompressionCount(configPath, config, latestCompressionCount);
+    await updateLastCompressionCount(configPath, config, latestCompressionCount, apiKey);
   }
 
   if (!options.quiet && totalInputBytes > 0) {
@@ -229,6 +255,13 @@ async function processImages(options: CliOptions, runtime: CliRuntime): Promise<
         `${formatBytes(totalInputBytes)} -> ${formatBytes(totalOutputBytes)} ` +
         `(${savedPercent(totalInputBytes, totalOutputBytes)}% saved).`
     );
+    if (latestCompressionCount !== null) {
+      writeLine(runtime.stdout, formatMonthlyUsage(latestCompressionCount));
+      const warning = usageWarning(latestCompressionCount);
+      if (warning) {
+        writeLine(runtime.stderr, warning);
+      }
+    }
   }
 
   return failures === 0 ? 0 : 1;
@@ -267,4 +300,23 @@ function formatPath(filePath: string, cwd: string): string {
 
 function writeLine(stream: Writable, line: string): void {
   stream.write(`${line}\n`);
+}
+
+function writeUsageLines(stream: Writable, config: {
+  lastCompressionCount?: number;
+  lastCompressionCountAt?: string;
+  lastCompressionCountKey?: string;
+  lastCompressionCountMonth?: string;
+}): void {
+  writeLine(stream, formatMonthlyUsage(config.lastCompressionCount, {
+    limit: DEFAULT_FREE_MONTHLY_LIMIT,
+    observedAt: config.lastCompressionCountAt,
+    observedMonth: config.lastCompressionCountMonth
+  }));
+  if (config.lastCompressionCountAt) {
+    writeLine(stream, `Last observed at: ${config.lastCompressionCountAt}`);
+  }
+  if (config.lastCompressionCountKey) {
+    writeLine(stream, `Last observed API key: ${config.lastCompressionCountKey}`);
+  }
 }

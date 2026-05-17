@@ -8,7 +8,11 @@ export interface TinifyConfig {
   apiKey?: string;
   lastCompressionCount?: number;
   lastCompressionCountAt?: string;
+  lastCompressionCountKey?: string;
+  lastCompressionCountMonth?: string;
 }
+
+export const DEFAULT_FREE_MONTHLY_LIMIT = 500;
 
 export function defaultConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   const configRoot = env.XDG_CONFIG_HOME || resolve(homedir(), ".config");
@@ -70,16 +74,90 @@ export function maskSecret(secret?: string): string {
 export async function updateLastCompressionCount(
   configPath: string,
   config: TinifyConfig,
-  count: number | null | undefined
+  count: number | null | undefined,
+  apiKey?: string
 ): Promise<void> {
   if (count === null || count === undefined || Number.isNaN(Number(count))) {
     return;
   }
-  await writeConfig(configPath, {
+  const nextConfig: TinifyConfig = {
     ...config,
     lastCompressionCount: Number(count),
-    lastCompressionCountAt: new Date().toISOString()
-  });
+    lastCompressionCountAt: new Date().toISOString(),
+    lastCompressionCountMonth: currentUsageMonth()
+  };
+  const observedKey = apiKey ? maskSecret(apiKey) : config.lastCompressionCountKey;
+  if (observedKey) {
+    nextConfig.lastCompressionCountKey = observedKey;
+  }
+  await writeConfig(configPath, nextConfig);
+}
+
+export function currentUsageMonth(date = new Date()): string {
+  return date.toISOString().slice(0, 7);
+}
+
+export function formatMonthlyUsage(
+  count: number | null | undefined,
+  {
+    limit = DEFAULT_FREE_MONTHLY_LIMIT,
+    observedAt,
+    observedMonth
+  }: {
+    limit?: number;
+    observedAt?: string | undefined;
+    observedMonth?: string | undefined;
+  } = {}
+): string {
+  if (count === null || count === undefined || Number.isNaN(Number(count))) {
+    return "Monthly usage: (unknown)";
+  }
+
+  const normalizedCount = Number(count);
+  const remaining = Math.max(limit - normalizedCount, 0);
+  const overage = Math.max(normalizedCount - limit, 0);
+  const pieces = [`Monthly usage: ${normalizedCount}/${limit}`];
+
+  if (overage > 0) {
+    pieces.push(`${overage} over free quota`);
+  } else {
+    pieces.push(`${remaining} free compression(s) remaining`);
+  }
+
+  const month = observedMonth || monthFromIsoDate(observedAt);
+  if (month) {
+    pieces.push(`month ${month}`);
+  }
+
+  return pieces.join(", ");
+}
+
+export function usageWarning(
+  count: number | null | undefined,
+  limit = DEFAULT_FREE_MONTHLY_LIMIT
+): string | null {
+  if (count === null || count === undefined || Number.isNaN(Number(count))) {
+    return null;
+  }
+
+  const normalizedCount = Number(count);
+  if (normalizedCount >= limit) {
+    return `Tinify free quota reached: ${normalizedCount}/${limit} compression(s) this month.`;
+  }
+
+  const remaining = limit - normalizedCount;
+  if (remaining <= 25) {
+    return `Tinify free quota is almost used: ${remaining}/${limit} free compression(s) remaining this month.`;
+  }
+
+  return null;
+}
+
+function monthFromIsoDate(value: string | undefined): string | undefined {
+  if (!value || !/^\d{4}-\d{2}/.test(value)) {
+    return undefined;
+  }
+  return value.slice(0, 7);
 }
 
 function isNodeError(error: unknown): error is NodeJS.ErrnoException {

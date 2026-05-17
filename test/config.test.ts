@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtemp } from "node:fs/promises";
 import {
+  formatMonthlyUsage,
   maskSecret,
   readConfig,
   resolveApiKey,
+  usageWarning,
   writeConfig
 } from "../src/config.js";
 
@@ -32,6 +34,30 @@ test("masks secrets", () => {
   assert.equal(maskSecret(), "(not set)");
   assert.equal(maskSecret("abcd"), "a***d");
   assert.equal(maskSecret("1234567890"), "1234...7890");
+});
+
+test("formats monthly usage against free quota", () => {
+  assert.equal(formatMonthlyUsage(undefined), "Monthly usage: (unknown)");
+  assert.equal(
+    formatMonthlyUsage(475, { observedMonth: "2026-05" }),
+    "Monthly usage: 475/500, 25 free compression(s) remaining, month 2026-05"
+  );
+  assert.equal(
+    formatMonthlyUsage(503, { observedAt: "2026-05-17T06:00:00.000Z" }),
+    "Monthly usage: 503/500, 3 over free quota, month 2026-05"
+  );
+});
+
+test("warns near and over free quota", () => {
+  assert.equal(usageWarning(400), null);
+  assert.equal(
+    usageWarning(475),
+    "Tinify free quota is almost used: 25/500 free compression(s) remaining this month."
+  );
+  assert.equal(
+    usageWarning(500),
+    "Tinify free quota reached: 500/500 compression(s) this month."
+  );
 });
 
 test("resolves API key priority", async () => {
