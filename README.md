@@ -124,6 +124,10 @@ Converting formats may count as an additional compression depending on the Tinif
 
 The CLI intentionally stores one API key by default. Multiple keys with automatic switching can be useful for separate projects or teams, but it can also obscure which account is being billed and make quota behavior harder to audit. Prefer explicit configs today, for example `tinify --config ./project-a.tinify.json ...`, or `TINIFY_API_KEY=... tinify ...`.
 
+## Maintained By
+
+Maintained by [Yigemo Studio (1gemo.com)](https://1gemo.com/en/). If you are comparing local libraries, Tinify, cloud storage pipelines, and pay-per-use image APIs for automation workflows, see our [Image Compression API comparison guide](https://1gemo.com/en/guides/image-compression-api-for-agents/).
+
 ## License
 
 MIT
